@@ -1,0 +1,115 @@
+package com.echo.accessibility.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.echo.accessibility.audio.DemoScoreSource
+import com.echo.accessibility.audio.SoundCategory
+import com.echo.accessibility.audio.SoundEventDetector
+import com.echo.accessibility.audio.VibrationPattern
+import com.echo.accessibility.data.AlertPreferences
+import com.echo.accessibility.data.CategoryPreferences
+import com.echo.accessibility.data.HistoryDatabase
+import com.echo.accessibility.data.SoundEvent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class EchoState(
+    val demoActive: Boolean = false,
+    val latest: SoundEvent? = null,
+    val history: List<SoundEvent> = emptyList(),
+    val preferences: Map<SoundCategory, CategoryPreferences> = emptyMap(),
+    val message: String? = null,
+)
+
+class EchoViewModel(application: Application) : AndroidViewModel(application) {
+    private val database = Room.databaseBuilder(application, HistoryDatabase::class.java, "echo.db").build()
+    private val history = database.soundHistory()
+    private val preferences = AlertPreferences(application)
+    private val vibrator = AlertVibrator(application)
+    private val detector = SoundEventDetector(SoundCategory.entries.associateWith { 0.7f })
+
+    private val mutableState = MutableStateFlow(EchoState())
+    val state = mutableState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            history.observe()
+                .catch { report("Couldn’t load sound history.") }
+                .collect { events -> mutableState.update { it.copy(history = events) } }
+        }
+        viewModelScope.launch {
+            preferences.categories
+                .catch { report("Couldn’t load alert settings.") }
+                .collect { categories -> mutableState.update { it.copy(preferences = categories) } }
+        }
+    }
+
+    fun toggleDemo() {
+        detector.reset()
+        val active = !state.value.demoActive
+        if (!active) vibrator.cancel()
+        mutableState.update { it.copy(demoActive = active) }
+    }
+
+    fun simulate(category: SoundCategory) {
+        val current = state.value
+        if (!current.demoActive || current.preferences[category]?.enabled != true) return
+
+        val enabled = current.preferences.filterValues { it.enabled }.keys
+        DemoScoreSource.windowsFor(category).forEach { scores ->
+            detector.accept(scores, enabled).forEach { detected ->
+                val event = SoundEvent(detected.key, System.currentTimeMillis(), "demo")
+                mutableState.update { it.copy(latest = event) }
+                vibrator.play(current.preferences.getValue(detected).pattern)
+                save("Couldn’t save this detection.") { history.add(event) }
+            }
+        }
+    }
+
+    fun setEnabled(category: SoundCategory, enabled: Boolean) {
+        save("Couldn’t update alert settings.") { preferences.setEnabled(category, enabled) }
+    }
+
+    fun setPattern(category: SoundCategory, pattern: VibrationPattern) {
+        save("Couldn’t save the vibration pattern.") { preferences.setPattern(category, pattern) }
+    }
+
+    fun previewPattern(pattern: VibrationPattern) {
+        if (!vibrator.play(pattern)) report("This device has no vibration motor.")
+    }
+
+    fun clearHistory() {
+        save("Couldn’t clear sound history.") { history.clear() }
+    }
+
+    fun dismissMessage() {
+        mutableState.update { it.copy(message = null) }
+    }
+
+    override fun onCleared() {
+        vibrator.cancel()
+        database.close()
+    }
+
+    private fun report(message: String) {
+        mutableState.update { it.copy(message = message) }
+    }
+
+    private fun save(errorMessage: String, operation: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                operation()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                report(errorMessage)
+            }
+        }
+    }
+}

@@ -1,0 +1,9 @@
+YAMNet TensorFlow Lite model and labels
+Copyright The TensorFlow Authors.
+Licensed under the Apache License, Version 2.0.
+
+Official TensorFlow Lite model distribution:
+https://storage.googleapis.com/download.tensorflow.org/models/tflite/task_library/audio_classification/android/lite-model_yamnet_classification_tflite_1.tflite
+
+Upstream project:
+https://github.com/tensorflow/models/tree/master/research/audioset/yamnet

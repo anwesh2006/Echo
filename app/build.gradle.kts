@@ -13,8 +13,12 @@ android {
         applicationId = "com.echo.accessibility"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    androidResources {
+        noCompress += "tflite"
     }
 
     buildFeatures {
@@ -48,6 +52,8 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.4")
     implementation("androidx.room:room-runtime:2.7.1")
     implementation("androidx.room:room-ktx:2.7.1")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
+    implementation("com.google.ai.edge.litert:litert:1.4.1")
     ksp("androidx.room:room-compiler:2.7.1")
     testImplementation("junit:junit:4.13.2")
 }

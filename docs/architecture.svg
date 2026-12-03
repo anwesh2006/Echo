@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="710" viewBox="0 0 1040 710" role="img" aria-labelledby="title description">
+  <title id="title">Echo Android architecture</title>
+  <desc id="description">The Android microphone foreground service captures 16 kilohertz mono PCM with AudioRecord, buffers it in memory, and runs the bundled YAMNet model through LiteRT. Live model scores and simulated demo scores use the event detection rules. DataStore supplies category switches and vibration patterns. Confirmed events drive visual alerts and vibration and go to local Room history, which WorkManager prunes after 30 days.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#46647a"/>
+    </marker>
+    <marker id="setting-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#6d4aa0"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="1038" height="708" rx="26" fill="#f5f8fb" stroke="#c9d7e3" stroke-width="2"/>
+
+  <g font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+    <text x="52" y="65" font-size="37" font-weight="700" fill="#13283b">Echo architecture</text>
+    <text x="52" y="101" font-size="18" fill="#40576b">On-device sound recognition and alert delivery</text>
+
+    <rect x="52" y="135" width="936" height="143" rx="15" fill="#e9f3f9" stroke="#adc8da"/>
+    <text x="76" y="164" fill="#224e68" font-size="15" font-weight="700">Android microphone foreground service</text>
+
+    <g fill="#ffffff" stroke="#adc8da">
+      <rect x="76" y="180" width="260" height="77" rx="10"/>
+      <rect x="390" y="180" width="260" height="77" rx="10"/>
+      <rect x="704" y="180" width="260" height="77" rx="10"/>
+    </g>
+    <g fill="#13283b" font-size="20" font-weight="650">
+      <text x="94" y="211">AudioRecord</text>
+      <text x="408" y="211">Rolling PCM buffer</text>
+      <text x="722" y="211">YAMNet classifier</text>
+    </g>
+    <g fill="#40576b" font-size="16">
+      <text x="94" y="235">16 kHz mono input</text>
+      <text x="408" y="235">Overlapping audio windows</text>
+      <text x="722" y="235">Bundled TensorFlow Lite</text>
+    </g>
+
+    <g fill="none" stroke="#46647a" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#arrow)">
+      <path d="M336 218H384"/>
+      <path d="M650 218H698"/>
+      <path d="M834 257V304H520V322"/>
+      <path d="M306 381H362"/>
+      <path d="M520 434V473H254V516"/>
+      <path d="M520 473H757V516"/>
+    </g>
+    <g fill="none" stroke="#6d4aa0" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" marker-end="url(#setting-arrow)">
+      <path d="M734 381H678"/>
+      <path d="M920 434V516"/>
+    </g>
+
+    <rect x="52" y="328" width="254" height="106" rx="13" fill="#ffffff" stroke="#b8c9d7"/>
+    <rect x="368" y="328" width="304" height="106" rx="13" fill="#dff2e9" stroke="#83b5a1"/>
+    <rect x="734" y="328" width="254" height="106" rx="13" fill="#f1eafa" stroke="#c7b3e4"/>
+
+    <g fill="#13283b" font-size="20" font-weight="650">
+      <text x="73" y="364">Demo score source</text>
+      <text x="389" y="364">Sound event detection</text>
+      <text x="755" y="364">DataStore settings</text>
+    </g>
+    <g fill="#40576b" font-size="16">
+      <text x="73" y="390">Simulated sound scores</text>
+      <text x="73" y="412">from the Demo screen</text>
+      <text x="389" y="390">Confirm category scores</text>
+      <text x="389" y="412">Suppress repeats during a sound</text>
+      <text x="755" y="390">Enabled sound categories</text>
+      <text x="755" y="412">Custom vibration patterns</text>
+    </g>
+
+    <rect x="52" y="522" width="404" height="114" rx="13" fill="#ffffff" stroke="#b8c9d7"/>
+    <rect x="562" y="522" width="426" height="114" rx="13" fill="#ffffff" stroke="#b8c9d7"/>
+    <g fill="#13283b" font-size="20" font-weight="650">
+      <text x="73" y="559">Local Room history</text>
+      <text x="583" y="559">Visual alerts and vibration</text>
+    </g>
+    <g fill="#40576b" font-size="16">
+      <text x="73" y="586">Event category, time, and source</text>
+      <text x="73" y="609">30-day retention with WorkManager cleanup</text>
+      <text x="583" y="586">Compose alert and category vibration</text>
+      <text x="583" y="609">Android notification for live detections</text>
+    </g>
+
+    <text x="52" y="675" fill="#40576b" font-size="16">Audio stays in memory. Model inference, alerts, and history work offline.</text>
+  </g>
+</svg>

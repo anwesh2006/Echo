@@ -42,7 +42,7 @@ internal fun HistoryScreen(events: List<SoundEvent>, onClear: () -> Unit, modifi
             item {
                 EchoPanel {
                     SectionTitle("No detections yet")
-                    Text("Start a demo and simulate a sound to see it here.", color = Muted)
+                    Text("Start listening or try a simulated sound in Demo.", color = Muted)
                 }
             }
         }

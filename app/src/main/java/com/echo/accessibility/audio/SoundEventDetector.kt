@@ -5,11 +5,13 @@ class SoundEventDetector(
     private val thresholds: Map<SoundCategory, Float>,
     private val confirmationWindows: Int = 2,
     private val releaseWindows: Int = 2,
+    private val immediateThresholds: Map<SoundCategory, Float> = emptyMap(),
 ) {
     init {
         require(SoundCategory.entries.all { thresholds[it]?.let { score -> score in 0f..1f } == true })
         require(confirmationWindows > 0)
         require(releaseWindows > 0)
+        require(immediateThresholds.all { (category, score) -> score in thresholds.getValue(category)..1f })
     }
 
     private data class CategoryState(
@@ -38,7 +40,8 @@ class SoundEventDetector(
             state.quietWindows = 0
             if (state.active) return@filter false
             state.positiveWindows++
-            if (state.positiveWindows < confirmationWindows) return@filter false
+            val immediateThreshold = immediateThresholds[category] ?: Float.POSITIVE_INFINITY
+            if (score < immediateThreshold && state.positiveWindows < confirmationWindows) return@filter false
 
             state.active = true
             true

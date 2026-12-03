@@ -62,17 +62,25 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.echo.accessibility.audio.SoundCategory
 import com.echo.accessibility.data.SoundEvent
+import com.echo.accessibility.listening.ListeningStatus
 import java.text.DateFormat
 import java.util.Date
 
 private enum class Screen(val label: String, val icon: ImageVector) {
     LISTEN("Listen", Icons.Filled.Home),
+    DEMO("Demo", Icons.Filled.Notifications),
     HISTORY("History", Icons.AutoMirrored.Filled.List),
     SETTINGS("Settings", Icons.Filled.Settings),
 }
 
 @Composable
-fun EchoApp(model: EchoViewModel) {
+fun EchoApp(
+    model: EchoViewModel,
+    onStartListening: () -> Unit,
+    onStopListening: () -> Unit,
+    onNotificationSettings: () -> Unit,
+    onAppSettings: () -> Unit,
+) {
     val state by model.state.collectAsStateWithLifecycle()
     var screen by rememberSaveable { mutableStateOf(Screen.LISTEN) }
     val snackbar = remember { SnackbarHostState() }
@@ -119,7 +127,14 @@ fun EchoApp(model: EchoViewModel) {
                         verticalArrangement = Arrangement.spacedBy(20.dp),
                     ) {
                         when (screen) {
-                            Screen.LISTEN -> ListenScreen(state, model::toggleDemo, model::simulate)
+                            Screen.LISTEN -> ListenScreen(
+                                state,
+                                onStartListening,
+                                onStopListening,
+                                onNotificationSettings,
+                                onAppSettings,
+                            )
+                            Screen.DEMO -> DemoScreen(state, model::toggleDemo, model::simulate)
                             Screen.SETTINGS -> SettingsScreen(
                                 state.preferences,
                                 model::setEnabled,
@@ -139,6 +154,88 @@ fun EchoApp(model: EchoViewModel) {
 @Composable
 private fun ListenScreen(
     state: EchoState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onNotificationSettings: () -> Unit,
+    onAppSettings: () -> Unit,
+) {
+    Text("Echo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+    val status = state.listening
+    val latestAlert = remember { BringIntoViewRequester() }
+    EchoPanel(horizontalAlignment = Alignment.CenterHorizontally) {
+        SignalGraphic(status == ListeningStatus.LISTENING)
+        val title = when (status) {
+            ListeningStatus.STOPPED -> "Ready to listen"
+            ListeningStatus.STARTING -> "Starting microphone"
+            ListeningStatus.LISTENING -> "Listening"
+            ListeningStatus.STOPPING -> "Stopping"
+            ListeningStatus.MICROPHONE_UNAVAILABLE -> "Microphone unavailable"
+            ListeningStatus.MODEL_UNAVAILABLE -> "Sound model unavailable"
+            ListeningStatus.START_FAILED -> "Listening interrupted"
+        }
+        val description = when (status) {
+            ListeningStatus.STOPPED -> "Detect doorbells, vehicle horns, and everyday alarms. Audio stays on this device."
+            ListeningStatus.STARTING -> "Preparing on-device sound recognition."
+            ListeningStatus.LISTENING -> "Echo keeps listening when the screen locks."
+            ListeningStatus.STOPPING -> "Releasing the microphone."
+            ListeningStatus.MICROPHONE_UNAVAILABLE -> "Check microphone access and close any app using the microphone, then try again."
+            ListeningStatus.MODEL_UNAVAILABLE -> "Restart Echo and try again."
+            ListeningStatus.START_FAILED -> "Tap Start listening to try again."
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Text(
+            description,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = Muted,
+        )
+        if (status.isRunning) {
+            OutlinedButton(
+                onClick = onStop,
+                enabled = status != ListeningStatus.STOPPING,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Stop listening") }
+        } else {
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Start listening") }
+        }
+    }
+
+    if (state.microphonePermissionDenied) {
+        EchoPanel {
+            Text("Microphone access is off", style = MaterialTheme.typography.titleMedium)
+            Text("Allow microphone access in Android settings to start live listening.", color = Muted)
+            OutlinedButton(onClick = onAppSettings) { Text("App settings") }
+        }
+    }
+
+    if (!state.notificationsAvailable) {
+        EchoPanel {
+            Text("Sound notifications are off", style = MaterialTheme.typography.titleMedium)
+            Text("Open Echo to see detections. Enable notifications for lock-screen alerts and vibration.", color = Muted)
+            OutlinedButton(onClick = onNotificationSettings) { Text("Notification settings") }
+        }
+    }
+
+    state.latestLive?.let { event ->
+        Column(
+            Modifier.bringIntoViewRequester(latestAlert)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        ) {
+            EventCard(event, latest = true)
+        }
+        LaunchedEffect(event) { latestAlert.bringIntoView() }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DemoScreen(
+    state: EchoState,
     onToggle: () -> Unit,
     onSimulate: (SoundCategory) -> Unit,
 ) {
@@ -149,7 +246,7 @@ private fun ListenScreen(
     ) {
         Text("Echo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         Text(
-            "Demo mode",
+            "Simulated sounds",
             color = Mint,
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.background(MintDark, CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -168,6 +265,7 @@ private fun ListenScreen(
         )
         Text(
             if (state.demoActive) "Choose a sound to trigger an alert."
+            else if (state.listening.isRunning) "Stop live listening to start a demo."
             else "Try visual and vibration alerts with simulated sounds.",
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
@@ -178,7 +276,7 @@ private fun ListenScreen(
         } else {
             Button(
                 onClick = onToggle,
-                enabled = state.preferences.isNotEmpty(),
+                enabled = state.preferences.isNotEmpty() && !state.listening.isRunning,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Start demo")
@@ -186,7 +284,7 @@ private fun ListenScreen(
         }
     }
 
-    state.latest?.let { event ->
+    state.latestDemo?.let { event ->
         Column(
             Modifier.bringIntoViewRequester(latestAlert)
                 .semantics { liveRegion = LiveRegionMode.Polite },
@@ -268,7 +366,7 @@ internal fun EventCard(event: SoundEvent, latest: Boolean = false) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (latest) Text("Latest alert", style = MaterialTheme.typography.labelMedium, color = category.tint)
                 Text(
-                    if (latest) "${category.title} detected" else category.title,
+                    if (latest) category.alertTitle else category.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -304,13 +402,6 @@ internal fun CategoryIcon(category: SoundCategory) {
         }
     }
 }
-
-internal val SoundCategory.title: String
-    get() = when (this) {
-        SoundCategory.DOORBELL -> "Doorbell"
-        SoundCategory.HORN -> "Vehicle horn"
-        SoundCategory.ALARM -> "Alarm"
-    }
 
 private val SoundCategory.tint: Color
     get() = when (this) {

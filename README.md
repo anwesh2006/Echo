@@ -1,41 +1,50 @@
 # Echo
 
-Echo is an Android accessibility app that turns selected environmental sounds into visual and vibration alerts. The first milestone is an offline, interactive demo of the alert flow for doorbells, vehicle horns, and alarms.
+Echo is an Android accessibility app for people who are deaf or hard of hearing. It listens for doorbells, vehicle horns, and everyday phone and tabletop alarm clocks, then shows the detected sound and plays a vibration pattern. Recognition runs offline on the phone.
 
-## Run the demo
+## Features
 
-Open this project in Android Studio with JDK 17 and Android SDK 35, or run:
+- **Live listening** keeps an explicitly started microphone session running while the app is backgrounded or the screen is locked. Stop it in Echo or from the listening notification.
+- **Sound alerts** name the detected category and use the same notification priority. Choose which categories are enabled and edit or preview their vibration patterns in Settings.
+- **History** shows each detection with its time and source. Events expire after 30 days and can be cleared sooner.
+- **Demo mode** lets you trigger simulated sounds without microphone access. Simulated detections are labeled in History.
+
+## Build and try Echo
+
+Use JDK 17 and Android SDK 35. Echo supports Android 8.0 (API 26) and newer.
 
 ```sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. The minimum supported device version is Android 8.0 (API 26). Use a physical phone to feel the vibration patterns.
+The APK builds to `app/build/outputs/apk/debug/app-debug.apk`.
 
-1. In **Listen**, tap **Start demo**.
-2. Simulate a **Doorbell**, **Vehicle horn**, or **Alarm**. Each tap runs synthetic score windows through the event detector and produces a visual alert, the category’s vibration pattern, and a history entry.
-3. Open **History** to review detections. Demo entries are marked **Simulated**.
-4. In **Settings**, enable categories, edit the pulse count and duration, or preview a pattern.
-
-This milestone uses on-screen sound simulations. It has no microphone or Internet permission. History and preferences are stored on the device, with Android app backup disabled.
+1. Install the APK on a physical Android phone. Open **Listen**, tap **Start listening**, and grant microphone and notification access.
+2. Ring a doorbell or play a distinct ringing or beeping alarm from a second device. Check the visual alert, vibration, and history entry.
+3. Lock the phone and try another sound with airplane mode enabled. With notifications and lock-screen content enabled, the alert shows the detected category.
+4. Tap **Stop listening** in Echo or **Stop** in the listening notification. For a microphone-free walkthrough, open **Demo**, tap **Start demo**, and choose a sound.
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    Demo["Demo score source"] --> Detector["Sound event detector"]
-    Detector --> Alert["Compose alert + Android vibration"]
-    Detector --> History["Room history"]
-    Settings["DataStore preferences"] --> Detector
-    Settings --> Alert
-```
+![Echo's on-device architecture. Live audio passes through AudioRecord, an in-memory PCM buffer, and YAMNet. Live and demo scores use the same event detection rules. Confirmed detections drive alerts and local history, with DataStore supplying alert preferences.](docs/architecture.svg)
 
-- **`audio`** contains the score source for the demo, category definitions, and the detector. The detector accepts chronological category scores, requires consecutive windows to confirm an event, and suppresses repeats until the sound clears. Its thresholds are demo defaults.
-- **`data`** persists events with Room and saves enabled categories and vibration patterns with DataStore. History records the category, event time, and source. It contains no raw audio.
-- **`ui`** contains the Listen, History, and Settings screens. A view model coordinates demo input, the detector, history, and alert delivery.
+| Component | Role |
+| --- | --- |
+| Microphone foreground service | Owns the live listening session and releases the microphone when listening stops. |
+| AudioRecord and the PCM buffer | Capture 16 kHz mono audio and hold overlapping inference windows in memory. |
+| Bundled YAMNet and LiteRT | Run TensorFlow Lite inference and map model scores to doorbell, vehicle horn, and alarm categories. |
+| Sound event detection | Applies category settings and confirmation rules. It suppresses repeat detections while a sound remains active. Demo mode uses synthetic scores through the same detection rules. |
+| Compose, notifications, and vibration | Show the detected category and play its configured vibration. Live events can also post an Android notification. |
+| Room, DataStore, and WorkManager | Store events and preferences locally. WorkManager schedules periodic cleanup of events older than 30 days. |
 
-## Next milestone
+The bundled model and labels use the Apache License, Version 2.0. [Model attribution](app/src/main/assets/yamnet/NOTICE)
 
-Connect `AudioRecord` to a rolling in-memory PCM buffer and a bundled TensorFlow Lite audio model. Verify the model’s label map and start with doorbell recognition. Map the model output to Echo’s category scores and deliver those windows to the existing detector. Then tune horn and alarm thresholds using representative recordings and background sounds.
+## Privacy and detection limits
 
-For real listening, start a microphone foreground service from a visible user action, provide a persistent Stop action, and add background alert delivery. Verify offline detection, locked-screen behavior, and alert latency on a physical device. Echo is a supplemental accessibility aid. Keep relying on dedicated emergency alerting systems.
+Echo keeps microphone audio in memory and has no Internet permission. History stores the category, time, and source of each event.
+
+The initial detector favors sensitivity. Incoming ringtones can trigger alarm alerts, and some melodic phone alarms may be missed. Android notification settings, lock-screen settings, and Do Not Disturb can affect alert delivery. Echo supplements dedicated emergency alerting systems.
+
+## Contributing
+
+Pick an issue, review its acceptance criteria, and assign it to yourself or another contributor. [Echo issue backlog](https://github.com/anwesh2006/Echo/issues)

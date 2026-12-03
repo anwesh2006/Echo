@@ -1,9 +1,11 @@
 package com.echo.accessibility.audio
 
-enum class SoundCategory(val key: String, val defaultPattern: VibrationPattern) {
-    DOORBELL("doorbell", VibrationPattern(pulses = 2, pulseMs = 120)),
-    HORN("horn", VibrationPattern(pulses = 1, pulseMs = 450)),
-    ALARM("alarm", VibrationPattern(pulses = 3, pulseMs = 120));
+enum class SoundCategory(val key: String, val title: String, val defaultPattern: VibrationPattern) {
+    DOORBELL("doorbell", "Doorbell", VibrationPattern(pulses = 2, pulseMs = 120)),
+    HORN("horn", "Vehicle horn", VibrationPattern(pulses = 1, pulseMs = 450)),
+    ALARM("alarm", "Alarm", VibrationPattern(pulses = 3, pulseMs = 120));
+
+    val alertTitle: String get() = "$title detected"
 
     companion object {
         fun fromKey(key: String): SoundCategory? = entries.firstOrNull { it.key == key }

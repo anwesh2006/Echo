@@ -1,7 +1,9 @@
 package com.echo.accessibility.ui
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -15,9 +17,18 @@ class AlertVibrator(context: Context) {
         context.getSystemService(Vibrator::class.java)
     }
 
-    fun play(pattern: VibrationPattern): Boolean {
+    @Suppress("DEPRECATION")
+    fun play(pattern: VibrationPattern, backgroundAlert: Boolean = false): Boolean {
         if (vibrator?.hasVibrator() != true) return false
-        vibrator.vibrate(VibrationEffect.createWaveform(pattern.timings(), -1))
+        val effect = VibrationEffect.createWaveform(pattern.timings(), -1)
+        if (!backgroundAlert) {
+            vibrator.vibrate(effect)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION))
+        } else {
+            val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build()
+            vibrator.vibrate(effect, attributes)
+        }
         return true
     }
 

@@ -3,15 +3,15 @@ package com.echo.accessibility.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.room.Room
+import com.echo.accessibility.EchoApplication
 import com.echo.accessibility.audio.DemoScoreSource
 import com.echo.accessibility.audio.SoundCategory
 import com.echo.accessibility.audio.SoundEventDetector
 import com.echo.accessibility.audio.VibrationPattern
-import com.echo.accessibility.data.AlertPreferences
 import com.echo.accessibility.data.CategoryPreferences
-import com.echo.accessibility.data.HistoryDatabase
 import com.echo.accessibility.data.SoundEvent
+import com.echo.accessibility.listening.ListeningService
+import com.echo.accessibility.listening.ListeningStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,16 +21,20 @@ import kotlinx.coroutines.launch
 
 data class EchoState(
     val demoActive: Boolean = false,
-    val latest: SoundEvent? = null,
+    val listening: ListeningStatus = ListeningStatus.STOPPED,
+    val notificationsAvailable: Boolean = true,
+    val latestLive: SoundEvent? = null,
+    val latestDemo: SoundEvent? = null,
+    val microphonePermissionDenied: Boolean = false,
     val history: List<SoundEvent> = emptyList(),
     val preferences: Map<SoundCategory, CategoryPreferences> = emptyMap(),
     val message: String? = null,
 )
 
 class EchoViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = Room.databaseBuilder(application, HistoryDatabase::class.java, "echo.db").build()
-    private val history = database.soundHistory()
-    private val preferences = AlertPreferences(application)
+    private val app = application as EchoApplication
+    private val history = app.history
+    private val preferences = app.preferences
     private val vibrator = AlertVibrator(application)
     private val detector = SoundEventDetector(SoundCategory.entries.associateWith { 0.7f })
 
@@ -38,6 +42,16 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     val state = mutableState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            ListeningService.status.collect { status ->
+                mutableState.update { it.copy(listening = status) }
+            }
+        }
+        viewModelScope.launch {
+            ListeningService.latestEvent.collect { event ->
+                if (event != null) mutableState.update { it.copy(latestLive = event) }
+            }
+        }
         viewModelScope.launch {
             history.observe()
                 .catch { report("Couldn’t load sound history.") }
@@ -51,10 +65,28 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleDemo() {
+        if (state.value.listening.isRunning) return
+        if (state.value.demoActive) {
+            stopDemo()
+        } else {
+            detector.reset()
+            mutableState.update { it.copy(demoActive = true) }
+        }
+    }
+
+    fun stopDemo() {
+        if (!state.value.demoActive) return
         detector.reset()
-        val active = !state.value.demoActive
-        if (!active) vibrator.cancel()
-        mutableState.update { it.copy(demoActive = active) }
+        vibrator.cancel()
+        mutableState.update { it.copy(demoActive = false) }
+    }
+
+    fun updateNotificationAvailability(available: Boolean) {
+        mutableState.update { it.copy(notificationsAvailable = available) }
+    }
+
+    fun updateMicrophonePermissionDenied(denied: Boolean) {
+        mutableState.update { it.copy(microphonePermissionDenied = denied) }
     }
 
     fun simulate(category: SoundCategory) {
@@ -65,7 +97,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
         DemoScoreSource.windowsFor(category).forEach { scores ->
             detector.accept(scores, enabled).forEach { detected ->
                 val event = SoundEvent(detected.key, System.currentTimeMillis(), "demo")
-                mutableState.update { it.copy(latest = event) }
+                mutableState.update { it.copy(latestDemo = event) }
                 vibrator.play(current.preferences.getValue(detected).pattern)
                 save("Couldn’t save this detection.") { history.add(event) }
             }
@@ -93,8 +125,7 @@ class EchoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
-        vibrator.cancel()
-        database.close()
+        if (state.value.demoActive) vibrator.cancel()
     }
 
     private fun report(message: String) {

@@ -25,6 +25,9 @@ interface SoundHistory {
     @Insert
     suspend fun add(event: SoundEvent): Long
 
+    @Query("DELETE FROM sound_events WHERE occurredAtMillis < :cutoffMillis")
+    suspend fun deleteOlderThan(cutoffMillis: Long)
+
     @Query("DELETE FROM sound_events")
     suspend fun clear()
 }
